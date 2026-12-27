@@ -1,4 +1,4 @@
-# 🔎 How to find the log address
+# 🔎 How to find the network log address
 
 The address bar doesn't change when you open the hub's log. It stays on `/login`, because the page fetches the log separately, behind the scenes. Your browser can show you that hidden request.
 
