@@ -1,0 +1,25 @@
+# =============================================================================
+# vm_keepalive_10_helpers.yaml: STORED VALUES
+# =============================================================================
+# last_processed_epoch   the bookmark: the last event copied to the log
+# counters               T3/T4 totals and last hour, kept by the append automation
+# =============================================================================
+
+input_number:
+  vm_keepalive_last_processed_epoch:
+    name: vm keepalive last processed epoch
+    icon: mdi:timer-check-outline
+    min: 0
+    max: 2147483647
+    step: 1
+    mode: box
+
+counter:
+  vm_keepalive_log_tracking_t3_total:
+    name: vm_keepalive_log_tracking T3 – total
+  vm_keepalive_log_tracking_t3_hourly:
+    name: vm_keepalive_log_tracking T3 – last hour
+  vm_keepalive_log_tracking_t4_total:
+    name: vm_keepalive_log_tracking T4 – total
+  vm_keepalive_log_tracking_t4_hourly:
+    name: vm_keepalive_log_tracking T4 – last hour

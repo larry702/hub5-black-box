@@ -1,0 +1,8 @@
+12 Jan 2026: 08:14:02  notice  US profile assignment change. US Chan ID: 6; Previous Profile: 11 13; New Profile: 12 13.;CM-MAC=00:00:00:00:00:00;CM-VER=3.1;
+14 Jan 2026: 09:55:24  error  DHCP RENEW WARNING - Field invalid in response v4 option;CM-MAC=00:00:00:00:00:00;CMTS-MAC=00:00:00:00:00:00;CM-QOS=1.1;CM-VER=3.1;
+15 Jan 2026: 21:36:15  warning  RNG-RSP CCAP Commanded Power in Excess of 6 dB Below the Value Corresponding to the Top of the DRW;CM-MAC=00:00:00:00:00:00;CMTS-MAC=00:00:00:00:00:00;CM-QOS=1.1;CM-VER=3.1;
+20 Jan 2026: 11:31:40  critical  No Ranging Response received - T3 time-out;CM-MAC=00:00:00:00:00:00;CMTS-MAC=00:00:00:00:00:00;CM-QOS=1.1;CM-VER=3.1;
+20 Jan 2026: 11:32:05  critical  SYNC Timing Synchronization failure - Loss of Sync;CM-MAC=00:00:00:00:00:00;CMTS-MAC=00:00:00:00:00:00;CM-QOS=1.1;CM-VER=3.1;
+20 Jan 2026: 11:33:18  warning  MDD message timeout;CM-MAC=00:00:00:00:00:00;CMTS-MAC=00:00:00:00:00:00;CM-QOS=1.1;CM-VER=3.1;
+20 Jan 2026: 11:36:51  notice  REGISTRATION COMPLETE - Waiting for Operational status;CM-MAC=00:00:00:00:00:00;CMTS-MAC=00:00:00:00:00:00;CM-QOS=1.1;CM-VER=3.1;
+21 Jan 2026: 18:02:33  notice  GUI Login Status - Login Success from LAN interface

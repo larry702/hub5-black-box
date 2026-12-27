@@ -1,0 +1,1051 @@
+# Hub 5 Black Box dashboard, version 1.0.0
+# Paste all of this into a new dashboard's Raw configuration editor.
+# Home Assistant drops comment lines when you save. The Guide tab shows the version.
+views:
+  - title: VM – Current Log
+    type: masonry
+    cards:
+      - type: markdown
+        content: |
+          📋 **What the hub remembers right now**, which can go back several days, not just today.
+
+          **The buttons**
+          - ✍️ **Append** writes any new events now. Safe at any time.
+          - 📜 **Tail** shows the end of your log file.
+      - type: entities
+        title: Current log – quick stats
+        entities:
+          - entity: sensor.vm_keepalive_eventlog_json
+            name: Event log rows (current page)
+          - entity: input_number.vm_keepalive_last_processed_epoch
+            name: Marker (epoch)
+          - entity: sensor.vm_last_processed_local
+            name: Marker (local time)
+          - entity: sensor.vm_last_event_time
+            name: Last VM event time
+          - entity: sensor.vm_last_event_level
+            name: Last VM event level
+          - entity: sensor.vm_last_event_message
+            name: Last VM event message
+      - type: grid
+        title: VM – Current log counters
+        columns: 3
+        cards:
+          - type: gauge
+            name: T4 timeouts (page)
+            entity: sensor.vm_keepalive_t4_count_current
+            min: 0
+            max: 10
+          - type: gauge
+            name: T3 timeouts (page)
+            entity: sensor.vm_keepalive_t3_count_current
+            min: 0
+            max: 10
+      - type: markdown
+        title: VM syslog – last 40 lines (from file)
+        content: |
+          ```
+          {{ state_attr('sensor.vm_keepalive_log_tail_attr','lines') or '' }}
+          ```
+      - type: markdown
+        title: New entries since marker (append preview)
+        content: |
+          {% set cnt = states('sensor.vm_keepalive_new_since_marker') | int(0) %} **New lines:** {{ cnt }}
+
+          ```
+          {{ state_attr('sensor.vm_keepalive_new_since_marker','lines') if cnt > 0 else '— none —' }}
+          ```
+      - type: vertical-stack
+        cards:
+          - type: entities
+            title: VM – Append debug
+            show_header_toggle: false
+            entities:
+              - entity: input_number.vm_keepalive_last_processed_epoch
+                name: Marker (epoch)
+              - entity: sensor.vm_last_processed_local
+                name: Marker (local time)
+              - entity: sensor.vm_last_event_time
+                name: Newest entry (from VM page)
+              - entity: sensor.vm_keepalive_new_since_marker
+                name: New lines since marker
+          - type: horizontal-stack
+            cards:
+              - type: custom:button-card
+                name: Append
+                icon: mdi:file-plus
+                tap_action:
+                  action: call-service
+                  service: automation.trigger
+                  service_data:
+                    entity_id: automation.vm_keepalive_log_tracking_append_new_eventlog_entries_to_file
+                styles:
+                  card:
+                    - padding: 6px
+                    - font-size: 12px
+                  name:
+                    - justify-self: center
+                  icon:
+                    - width: 18px
+              - type: custom:button-card
+                name: Tail
+                icon: mdi:note-text-outline
+                tap_action:
+                  action: more-info
+                  entity: sensor.vm_keepalive_log_tail_attr
+                styles:
+                  card:
+                    - padding: 6px
+                    - font-size: 12px
+                  name:
+                    - justify-self: center
+                  icon:
+                    - width: 18px
+    icon: mdi:clipboard-text-outline
+  - title: VM – Today
+    type: masonry
+    cards:
+      - type: markdown
+        content: |
+          📅 **Today only,** counted from midnight. All zeros means a good day.
+
+          Press a **What is…?** button and the answer appears in 🔔 **Notifications**. For earlier days, see 📊 **History**.
+      - type: custom:button-card
+        name: 📘 All DOCSIS error definitions
+        show_icon: false
+        tap_action:
+          action: call-service
+          service: persistent_notification.create
+          service_data:
+            title: What the messages mean
+            notification_id: vm_docsis_definitions
+            message: |
+              **Your internet probably dropped**
+
+              - **T4:** the hub lost contact with the network.
+              - **Loss of Sync:** the hub lost the network's signal.
+              - **SYNC failure:** the hub can't lock onto the network's signal.
+
+              **Watch if there are a lot**
+
+              - **T3:** the hub called the network and got no reply. 10 or more in a day suggests a noisy line.
+              - **T2:** the hub is waiting for its turn to say hello.
+              - **T1:** the hub can't start talking to the network.
+              - **MDD:** the channel list didn't arrive.
+
+              **Usually fine**
+
+              - **Registration:** the hub has reconnected, so look at what happened just before it.
+              - **DHCP warning:** a small oddity with your internet address.
+
+              **What to do if it's bad:** check the cable is finger-tight at the hub and the wall, restart the hub once, then contact Virgin Media with the dates and times from your log.
+
+              **Excel tip:** to get the date and time from a log line in cell D1:
+
+              `=DATEVALUE(LEFT(D1, FIND(":", D1)-1) & " " & YEAR(TODAY())) + TIMEVALUE(MID(D1, FIND(":", D1)+2, 8))`
+        styles:
+          card:
+            - max-width: 420px
+            - margin: 0 auto
+            - padding: 8px 10px
+            - border-radius: 10px
+            - font-size: 14px
+      - type: grid
+        columns: 3
+        square: false
+        cards:
+          - type: vertical-stack
+            cards:
+              - type: gauge
+                entity: sensor.vm_keepalive_t4_today
+                name: T4 timeouts (today)
+                min: 0
+                max: 20
+                severity:
+                  green: 0
+                  yellow: 1
+                  red: 3
+                card_mod:
+                  style: |
+                    :host {
+                      --gauge-color: #d32f2f;
+                      --gauge-background-color: #2a2a2a;
+                      --gauge-value-color: var(--primary-text-color);
+                      --gauge-label-color: var(--secondary-text-color);
+                    }
+              - type: custom:button-card
+                name: What is T4?
+                show_icon: false
+                tap_action:
+                  action: call-service
+                  service: persistent_notification.create
+                  service_data:
+                    title: 'T4 timeout: the hub lost contact with the network'
+                    notification_id: vm_docsis_t4
+                    message: |
+                      **What happened:** The network regularly gives the hub a turn to check in. Those turns stopped, so the hub decided the connection was lost.
+
+                      **Should I worry?** Yes. Your internet probably dropped, and the hub usually has to reconnect.
+
+                      **What to do:**
+
+                      1. Check the cable is finger-tight at the hub and the wall.
+                      2. Restart the hub once.
+                      3. If it carries on, contact Virgin Media and give them the dates and times from your log.
+
+                      **Technical note:** No unicast maintenance (station maintenance) opportunity received within the T4 period, about 30 seconds.
+                styles:
+                  card:
+                    - width: 92%
+                    - margin: -8px auto 6px auto
+                    - padding: 6px 8px
+                    - border-radius: 10px
+                  name:
+                    - text-align: center
+                    - line-height: 14px
+                    - white-space: normal
+          - type: vertical-stack
+            cards:
+              - type: gauge
+                name: T3 timeouts
+                entity: sensor.vm_keepalive_t3_today
+                min: 0
+                max: 50
+                severity:
+                  green: 0
+                  yellow: 3
+                  red: 10
+                card_mod:
+                  style: |
+                    ha-card { height: 160px; }
+              - type: custom:button-card
+                name: What is T3?
+                show_icon: false
+                tap_action:
+                  action: call-service
+                  service: persistent_notification.create
+                  service_data:
+                    title: 'T3 timeout: the hub called the network and got no reply'
+                    notification_id: vm_docsis_t3
+                    message: |
+                      **What happened:** The hub sent the network a routine message and heard nothing back, so it tried again.
+
+                      **Should I worry?** A few are normal. 10 or more in a day suggests noise on the line, and lots of T3s can lead to a T4.
+
+                      **What to do:**
+
+                      1. Check the cable is finger-tight at the hub and the wall.
+                      2. Restart the hub once.
+                      3. If it carries on, contact Virgin Media and give them the dates and times from your log.
+
+                      **Technical note:** No ranging response (RNG-RSP) received from the CMTS. Usually upstream noise or a signal level problem.
+                styles:
+                  card:
+                    - width: 92%
+                    - margin: -8px auto 6px auto
+                    - padding: 6px 8px
+                    - border-radius: 10px
+                  name:
+                    - text-align: center
+                    - line-height: 14px
+                    - white-space: normal
+          - type: vertical-stack
+            cards:
+              - type: gauge
+                name: Loss of Sync
+                entity: sensor.vm_keepalive_loss_of_sync_today
+                min: 0
+                max: 20
+                severity:
+                  green: 0
+                  yellow: 1
+                  red: 3
+                card_mod:
+                  style: |
+                    ha-card { height: 160px; }
+              - type: custom:button-card
+                name: What is Loss of Sync?
+                show_icon: false
+                tap_action:
+                  action: call-service
+                  service: persistent_notification.create
+                  service_data:
+                    title: 'Loss of Sync: the hub lost the network''s signal'
+                    notification_id: vm_docsis_los
+                    message: |
+                      **What happened:** The hub was locked onto the network's signal, then lost it.
+
+                      **Should I worry?** Yes, especially if there is a T4 at about the same time. Your internet probably dropped.
+
+                      **What to do:**
+
+                      1. Check the cable is finger-tight at the hub and the wall.
+                      2. Restart the hub once.
+                      3. If it carries on, contact Virgin Media and give them the dates and times from your log.
+
+                      **Technical note:** Downstream lock lost after it had been acquired. Can be a loose cable, a power dip or a fault on the network.
+                styles:
+                  card:
+                    - width: 92%
+                    - margin: -8px auto 6px auto
+                    - padding: 6px 8px
+                    - border-radius: 10px
+                  name:
+                    - text-align: center
+                    - line-height: 14px
+                    - white-space: normal
+          - type: vertical-stack
+            cards:
+              - type: gauge
+                name: SYNC failure
+                entity: sensor.vm_keepalive_sync_fail_today
+                min: 0
+                max: 20
+                severity:
+                  green: 0
+                  yellow: 1
+                  red: 3
+                card_mod:
+                  style: |
+                    ha-card { height: 160px; }
+              - type: custom:button-card
+                name: What is SYNC failure?
+                show_icon: false
+                tap_action:
+                  action: call-service
+                  service: persistent_notification.create
+                  service_data:
+                    title: 'SYNC failure: the hub can''t lock onto the network''s signal'
+                    notification_id: vm_docsis_sync
+                    message: |
+                      **What happened:** The hub is looking for the network's signal and can't get a steady lock on it, a bit like a radio that won't tune in.
+
+                      **Should I worry?** Yes, if there are several. You may be offline until it finds the signal. One or two just after a restart are normal.
+
+                      **What to do:**
+
+                      1. Check the cable is finger-tight at the hub and the wall.
+                      2. Restart the hub once.
+                      3. If it carries on, contact Virgin Media and give them the dates and times from your log.
+
+                      **Technical note:** Failed to acquire QAM/QPSK symbol timing, or no MAC SYNC received. This is a downstream signal problem. Loss of Sync events have their own count.
+                styles:
+                  card:
+                    - width: 92%
+                    - margin: -8px auto 6px auto
+                    - padding: 6px 8px
+                    - border-radius: 10px
+                  name:
+                    - text-align: center
+                    - line-height: 14px
+                    - white-space: normal
+          - type: vertical-stack
+            cards:
+              - type: gauge
+                name: T2 timeouts
+                entity: sensor.vm_keepalive_t2_today
+                min: 0
+                max: 20
+                severity:
+                  green: 0
+                  yellow: 1
+                  red: 3
+                card_mod:
+                  style: |
+                    ha-card { height: 160px; }
+              - type: custom:button-card
+                name: What is T2?
+                show_icon: false
+                tap_action:
+                  action: call-service
+                  service: persistent_notification.create
+                  service_data:
+                    title: 'T2 timeout: the hub is waiting for its turn to say hello'
+                    notification_id: vm_docsis_t2
+                    message: |
+                      **What happened:** The hub was ready to introduce itself to the network, but its turn didn't come. This usually happens while it is connecting or reconnecting.
+
+                      **Should I worry?** Not about one. Several close together usually mean the connection has dropped and the hub is struggling to get back on.
+
+                      **What to do:**
+
+                      1. Check the cable is finger-tight at the hub and the wall.
+                      2. Restart the hub once.
+                      3. If it carries on, contact Virgin Media and give them the dates and times from your log.
+
+                      **Technical note:** No broadcast maintenance (initial ranging) opportunity received from the CMTS.
+                styles:
+                  card:
+                    - width: 92%
+                    - margin: -8px auto 6px auto
+                    - padding: 6px 8px
+                    - border-radius: 10px
+                  name:
+                    - text-align: center
+                    - line-height: 14px
+                    - white-space: normal
+          - type: vertical-stack
+            cards:
+              - type: gauge
+                name: T1 timeouts
+                entity: sensor.vm_keepalive_t1_today
+                min: 0
+                max: 10
+                severity:
+                  green: 0
+                  yellow: 1
+                  red: 2
+                card_mod:
+                  style: |
+                    ha-card { height: 160px; }
+              - type: custom:button-card
+                name: What is T1?
+                show_icon: false
+                tap_action:
+                  action: call-service
+                  service: persistent_notification.create
+                  service_data:
+                    title: 'T1 timeout: the hub can''t start talking to the network'
+                    notification_id: vm_docsis_t1
+                    message: |
+                      **What happened:** The hub can hear the network, but it isn't getting the details it needs to talk back. This usually happens while the hub is starting up.
+
+                      **Should I worry?** Not about one. If it keeps repeating, the hub may not be able to get online.
+
+                      **What to do:**
+
+                      1. Check the cable is finger-tight at the hub and the wall.
+                      2. Restart the hub once.
+                      3. If it carries on, contact Virgin Media and give them the dates and times from your log.
+
+                      **Technical note:** No UCD (upstream channel descriptor) received from the CMTS, which is the equipment at the other end of your cable.
+                styles:
+                  card:
+                    - width: 92%
+                    - margin: -8px auto 6px auto
+                    - padding: 6px 8px
+                    - border-radius: 10px
+                  name:
+                    - text-align: center
+                    - line-height: 14px
+                    - white-space: normal
+          - type: vertical-stack
+            cards:
+              - type: gauge
+                name: MDD events
+                entity: sensor.vm_keepalive_mdd_today
+                min: 0
+                max: 20
+                severity:
+                  green: 0
+                  yellow: 3
+                  red: 6
+                card_mod:
+                  style: |
+                    ha-card { height: 160px; }
+              - type: custom:button-card
+                name: What is MDD?
+                show_icon: false
+                tap_action:
+                  action: call-service
+                  service: persistent_notification.create
+                  service_data:
+                    title: 'MDD: the channel list didn''t arrive'
+                    notification_id: vm_docsis_mdd
+                    message: |
+                      **What happened:** The network regularly sends the hub a list of the channels it can use. This counts the times that list was late or missing.
+
+                      **Should I worry?** One or two are fine. Dozens in a short time mean the signal is in trouble.
+
+                      **What to do:**
+
+                      1. If there are only a few, do nothing.
+                      2. If there are lots, look for T4 or Loss of Sync at the same time.
+                      3. If you see those too, check the cable, restart the hub once, then contact Virgin Media.
+
+                      **Technical note:** MAC Domain Descriptor message timeout. The routine "Honoring MDD" message, seen when the hub reconnects, is not counted.
+                styles:
+                  card:
+                    - width: 92%
+                    - margin: -8px auto 6px auto
+                    - padding: 6px 8px
+                    - border-radius: 10px
+                  name:
+                    - text-align: center
+                    - line-height: 14px
+                    - white-space: normal
+          - type: vertical-stack
+            cards:
+              - type: gauge
+                name: Registration
+                entity: sensor.vm_keepalive_registration_today
+                min: 0
+                max: 10
+                severity:
+                  green: 0
+                  yellow: 1
+                  red: 2
+                card_mod:
+                  style: |
+                    ha-card { height: 160px; }
+              - type: custom:button-card
+                name: What is Registration?
+                show_icon: false
+                tap_action:
+                  action: call-service
+                  service: persistent_notification.create
+                  service_data:
+                    title: 'Registration: the hub has reconnected to the network'
+                    notification_id: vm_docsis_reg
+                    message: |
+                      **What happened:** The hub finished signing in to the network and is back online.
+
+                      **Should I worry?** Not about the message itself, because it is good news. But it means the connection dropped or the hub restarted just before it.
+
+                      **What to do:**
+
+                      1. If you restarted the hub yourself, do nothing.
+                      2. If you didn't, look in the log just before this time for T4 or Loss of Sync.
+                      3. If it happens often, contact Virgin Media and give them the dates and times.
+
+                      **Technical note:** REGISTRATION COMPLETE. The modem has registered with the CMTS and is waiting for operational status.
+                styles:
+                  card:
+                    - width: 92%
+                    - margin: -8px auto 6px auto
+                    - padding: 6px 8px
+                    - border-radius: 10px
+                  name:
+                    - text-align: center
+                    - line-height: 14px
+                    - white-space: normal
+          - type: vertical-stack
+            cards:
+              - type: gauge
+                name: DHCP warnings
+                entity: sensor.vm_dhcp_warnings_today
+                min: 0
+                max: 20
+                severity:
+                  green: 0
+                  yellow: 5
+                  red: 10
+                card_mod:
+                  style: |
+                    ha-card { height: 160px; }
+              - type: custom:button-card
+                name: DHCP warning?
+                show_icon: false
+                tap_action:
+                  action: call-service
+                  service: persistent_notification.create
+                  service_data:
+                    title: 'DHCP warning: a small oddity with your internet address'
+                    notification_id: vm_docsis_dhcp
+                    message: |
+                      **What happened:** The hub renewed its internet address and the network's reply contained something it didn't recognise. It normally carries on as usual.
+
+                      **Should I worry?** No. This is routine, and one every few days is normal.
+
+                      **What to do:**
+
+                      1. Do nothing if your internet is working.
+                      2. If your internet has dropped, look for T4 or Loss of Sync instead.
+
+                      **Technical note:** DHCP field invalid in response. The hub's log may mark this as an error, but it is usually harmless.
+                styles:
+                  card:
+                    - width: 92%
+                    - margin: -8px auto 6px auto
+                    - padding: 6px 8px
+                    - border-radius: 10px
+                  name:
+                    - text-align: center
+                    - line-height: 14px
+                    - white-space: normal
+    icon: mdi:calendar-today
+  - title: VM – History
+    path: history
+    icon: mdi:chart-timeline
+    type: panel
+    cards:
+      - type: vertical-stack
+        cards:
+          - type: custom:button-card
+            entity: sensor.vm_keepalive_eventlog_json
+            name: |
+              [[[
+                const b = new Date(), a = new Date(); a.setDate(b.getDate() - 13);
+                const f = (d, o) => d.toLocaleDateString('en-GB', o);
+                const sameY = a.getFullYear() === b.getFullYear(), sameM = sameY && a.getMonth() === b.getMonth();
+                const from = f(a, sameM ? { day: 'numeric' } : sameY ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
+                return `📊 Last 14 days <span style="font-size:14px;opacity:0.7;margin-left:8px">${from} to ${f(b, { day: 'numeric', month: 'short', year: 'numeric' })}</span>`;
+              ]]]
+            show_icon: false
+            show_state: false
+            update_timer: 5min
+            tap_action:
+              action: none
+            hold_action:
+              action: none
+            custom_fields:
+              grid: |
+                [[[
+                  const DAYS = 14;
+                  // name, pattern, amber from, red from (first match wins, so nothing counts twice)
+                  const ROWS = [
+                    ['T4 timeout', /\bT4\b/i, 1, 3],
+                    ['T3 timeout', /\bT3\b/i, 3, 10],
+                    ['Loss of Sync', /Loss of Sync/i, 1, 3],
+                    ['SYNC failure', /SYNC Timing/i, 1, 3],
+                    ['T2 timeout', /\bT2\b/i, 1, 3],
+                    ['T1 timeout', /\bT1\b/i, 1, 2],
+                    ['MDD timeout', /MDD message timeout/i, 3, 6],
+                    ['Power warning', /Commanded Power/i, 3, 10],
+                    ['Reconnected', /REGISTRATION COMPLETE/i, 1, 2],
+                    ['DHCP warning', /DHCP.*WARNING/i, 5, 10],
+                    ['Anything else', null, 1, 3],
+                  ];
+                  const log = (entity && entity.attributes.eventlog) || [];
+                  if (!log.length) return "<div style='padding:12px'>The hub isn't returning its event log.</div>";
+                  const key = (d) => d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
+                  const days = [];
+                  for (let i = DAYS - 1; i >= 0; i--) {
+                    const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i); days.push(d);
+                  }
+                  const oldest = new Date(Math.min(...log.map((e) => new Date(e.time).getTime())));
+                  oldest.setHours(0, 0, 0, 0);
+                  const n = ROWS.map(() => ({}));
+                  for (const e of log) {
+                    const m = String(e.message || '');
+                    let r = ROWS.findIndex((x) => x[1] && x[1].test(m));
+                    if (r < 0) {
+                      if (String(e.priority).toLowerCase() === 'notice') continue;
+                      r = ROWS.length - 1;
+                    }
+                    const k = key(new Date(e.time));
+                    n[r][k] = (n[r][k] || 0) + 1;
+                  }
+                  const G = '#43a047', A = '#fb8c00', R = '#d32f2f', X = 'rgba(127,127,127,0.25)';
+                  const box = (c, t, tip) => `<div title="${tip}" style="background:${c};color:#fff;border-radius:5px;height:22px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;min-width:0">${t}</div>`;
+                  let h = `<div style="display:grid;grid-template-columns:minmax(84px,130px) repeat(${DAYS},minmax(0,44px)) minmax(30px,56px);justify-content:start;gap:4px;align-items:center;text-align:left"><div></div>`;
+                  days.forEach((d, i) => {
+                    const today = i === DAYS - 1;
+                    h += `<div style="text-align:center;font-size:11px;line-height:1.25;${today ? 'font-weight:700' : 'opacity:0.7'}">${d.toLocaleDateString('en-GB', { weekday: 'narrow' })}<br>${d.getDate()}</div>`;
+                  });
+                  const tot = (t, tip, big) => `<div title="${tip}" style="text-align:center;font-size:${big ? 14 : 13}px;font-weight:700;${t === 0 ? 'opacity:0.45' : ''}">${t}</div>`;
+                  const since = days[0] < oldest ? oldest : days[0];
+                  const from = since.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+                  const byDay = days.map((d) => ROWS.reduce((a, x, r) => a + (n[r][key(d)] || 0), 0));
+                  h += `<div style="text-align:center;font-size:11px;font-weight:700">Total</div>`;
+                  ROWS.forEach((x, r) => {
+                    h += `<div style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${x[0]}</div>`;
+                    days.forEach((d) => {
+                      const c = n[r][key(d)] || 0;
+                      const when = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+                      if (!c && d < oldest) h += box(X, '', `${when}: no record`);
+                      else h += box(c >= x[3] ? R : c >= x[2] ? A : G, c || '', `${when}, ${x[0]}: ${c}`);
+                    });
+                    h += tot(days.reduce((a, d) => a + (n[r][key(d)] || 0), 0), `${x[0]}, total since ${from}`);
+                  });
+                  h += `<div style="grid-column:1/-1;border-top:1px solid var(--divider-color);margin:2px 0"></div><div style="font-size:13px;font-weight:700">Total</div>`;
+                  days.forEach((d, i) => {
+                    h += !byDay[i] && d < oldest ? `<div style="text-align:center;opacity:0.45">–</div>` : tot(byDay[i], 'All problems that day');
+                  });
+                  h += tot(byDay.reduce((a, b) => a + b, 0), `Everything since ${from}`, true);
+                  const dot = (c, t) => `<span style="display:inline-flex;align-items:center;gap:6px;margin-right:16px"><span style="width:12px;height:12px;border-radius:3px;background:${c}"></span>${t}</span>`;
+                  return h + `</div><div style="margin-top:12px;font-size:12px;text-align:left;white-space:normal;line-height:1.8">${dot(G, 'Fine')}${dot(A, 'Keep an eye on it')}${dot(R, 'Bad day')}${dot(X, 'No record')}${days[0] < oldest ? '<br>The hub only remembers back to ' + from + ', so the totals start there.' : ''}</div>`;
+                ]]]
+            styles:
+              card:
+                - padding: 16px
+                - cursor: default
+              grid:
+                - grid-template-areas: '"n" "grid"'
+                - grid-template-columns: 1fr
+                - grid-template-rows: min-content 1fr
+              name:
+                - justify-self: start
+                - font-size: 20px
+                - padding-bottom: 12px
+              custom_fields:
+                grid:
+                  - width: 100%
+          - type: markdown
+            title: 🔎 What actually happened
+            content: |
+              {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+              {% set ns = namespace(show=[], crit=0, hidden=0) %}
+              {% for e in ev %}
+              {% set p = (e.priority or '') | lower %}
+              {% if p == 'notice' and 'REGISTRATION COMPLETE' not in e.message %}
+              {% set ns.hidden = ns.hidden + 1 %}
+              {% else %}
+              {% set ns.show = ns.show + [e] %}
+              {% if p in ['critical', 'alert', 'emergency'] %}{% set ns.crit = ns.crit + 1 %}{% endif %}
+              {% endif %}
+              {% endfor %}
+              {% if ev | count == 0 %}❌ The hub isn't returning its event log.
+              {% else %}
+              {{ '✅ **No critical events**' if ns.crit == 0 else '❗ **' ~ ns.crit ~ ' critical event(s)**' }} since {{ as_timestamp(ev[-1].time, 0) | timestamp_custom('%a %d %b %Y') }}, which is as far back as the hub remembers.
+
+              | When | Level | What the hub said |
+              |:--|:--|:--|
+              {% for e in ns.show[:60] -%}
+              | {{ as_timestamp(e.time, 0) | timestamp_custom('%a %d %b, %H:%M:%S') }} | {{ {'critical':'🔴','alert':'🔴','emergency':'🔴','error':'🟠','warning':'🟡'}.get(e.priority | lower, '⚪') }} {{ e.priority }} | {{ (e.message | string).split(';')[0] | replace('|', '/') }} |
+              {% endfor %}
+
+              Newest first, up to 60. {{ ns.hidden }} routine notices are hidden. Your log file has everything.
+              {% endif %}
+  - title: VM – Logging Health
+    path: logging-health
+    icon: mdi:stethoscope
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: markdown
+            content: |
+              {% set hub = states.sensor.vm_keepalive_eventlog_json %}
+              {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+              {% set mins = ((now() - hub.last_reported).total_seconds() / 60) | int if hub is not none else 9999 %}
+              {% set hub_ok = ev | count > 0 and mins < 10 %}
+              {% set on = is_state('automation.vm_keepalive_log_tracking_append_new_eventlog_entries_to_file', 'on') %}
+              {% set newest = states('sensor.vm_keepalive_newest_event_epoch') | int(0) %}
+              {% set mark = states('input_number.vm_keepalive_last_processed_epoch') | int(0) %}
+              {% set waiting = states('sensor.vm_keepalive_new_since_marker') | int(0) %}
+              {% set late = waiting > 0 and as_timestamp(now()) - newest > 900 %}
+              {% set ahead = newest > 0 and mark > newest %}
+              {% set note = states.notify.hub5_event_log is not none and not is_state('notify.hub5_event_log', 'unavailable') %}
+              {% set tail = (state_attr('sensor.vm_keepalive_log_tail_attr','lines') or '') | trim %}
+              {% set good = hub_ok and on and not late and not ahead and note and tail != '' %}
+              {% if good %}
+              # ✅ Logging is working
+
+              There's nothing you need to do.
+              {% else %}
+              # ❌ Logging needs attention
+
+              {% if not hub_ok %}
+              **What to do:** check the hub is on and that you can open its page at 192.168.0.1. If you can, but this message stays, restart Home Assistant.
+              {% elif not on %}
+              **What to do:** switch on **Log writer** under Switches. Anything waiting is written within five minutes.
+              {% elif not note %}
+              **What to do:** go to **Settings > Devices & services > File** and check that `notify.hub5_event_log` is there. It writes the log file.
+              {% elif ahead %}
+              **What to do:** switch on **Bookmark repair** under Switches, and wait two minutes.
+              {% elif late %}
+              **What to do:** press **Write new events now**.
+              {% else %}
+              **What to do:** the log file is empty, so press **Refill an empty log**.
+              {% endif %}
+              {% endif %}
+            grid_options:
+              columns: full
+          - type: heading
+            heading: ✔️ The four checks
+          - type: markdown
+            content: |
+              {% set hub = states.sensor.vm_keepalive_eventlog_json %}
+              {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+              {% set mins = ((now() - hub.last_reported).total_seconds() / 60) | int if hub is not none else 9999 %}
+              {% set hub_ok = ev | count > 0 and mins < 10 %}
+              {% set on = is_state('automation.vm_keepalive_log_tracking_append_new_eventlog_entries_to_file', 'on') %}
+              {% set newest = states('sensor.vm_keepalive_newest_event_epoch') | int(0) %}
+              {% set mark = states('input_number.vm_keepalive_last_processed_epoch') | int(0) %}
+              {% set waiting = states('sensor.vm_keepalive_new_since_marker') | int(0) %}
+              {% set late = waiting > 0 and as_timestamp(now()) - newest > 900 %}
+              {% set ahead = newest > 0 and mark > newest %}
+              {% set note = states.notify.hub5_event_log is not none and not is_state('notify.hub5_event_log', 'unavailable') %}
+              {% set tail = (state_attr('sensor.vm_keepalive_log_tail_attr','lines') or '') | trim %}
+              {% set good = hub_ok and on and not late and not ahead and note and tail != '' %}
+              | | Check | Result |
+              |:--|:--|:--|
+              | {{ '✅' if hub_ok else '❌' }} | Is the hub answering? | {% if ev | count == 0 %}No event list from the hub{% elif mins >= 10 %}Last answer {{ mins }} minutes ago{% else %}Yes, {{ ev | count }} events, checked {{ 'just now' if mins < 1 else mins ~ ' min ago' }}{% endif %} |
+              | {{ '✅' if on else '❌' }} | Is the log writer switched on? | {{ 'Yes' if on else 'No, so nothing is being logged' }} |
+              | {{ '❔' if not hub_ok else ('❌' if late or ahead else ('⏳' if waiting else '✅')) }} | Has every event been written? | {% if not hub_ok %}Can't tell until the hub answers{% elif ahead %}The bookmark is ahead of the hub, so new events would be skipped{% elif waiting == 0 %}Yes{% elif late %}No, {{ waiting }} waiting{% else %}{{ waiting }} waiting, due within five minutes{% endif %} |
+              | {{ '✅' if tail and note else '❌' }} | Does the log file have something in it? | {% if not note %}The file writer, notify.hub5_event_log, is missing{% elif tail %}Yes{% else %}No, it's empty{% endif %} |
+
+              {% if ev | count > 0 and newest > 0 %}{% set days = ((as_timestamp(now()) - newest) / 86400) | int %}
+              The hub's last event was **{{ newest | timestamp_custom('%a %d %b, %H:%M') }}**{{ ' (' ~ days ~ (' day' if days == 1 else ' days') ~ ' ago)' if days > 0 else '' }}. A long quiet spell is good news. It isn't a fault.
+              {% endif %}
+            grid_options:
+              columns: full
+      - type: grid
+        cards:
+          - type: heading
+            heading: 🎚️ Switches
+          - type: entities
+            grid_options:
+              columns: full
+            entities:
+              - entity: automation.vm_keepalive_log_tracking_append_new_eventlog_entries_to_file
+                name: Log writer
+                secondary_info: last-triggered
+              - entity: automation.vm_keepalive_self_heal_marker_if_ahead
+                name: Bookmark repair
+                secondary_info: last-triggered
+          - type: markdown
+            content: Leave both on. **Log writer** copies new events to your log file, and runs every five minutes. **Bookmark repair** rarely needs to do anything, so "never" is normal.
+            grid_options:
+              columns: full
+          - type: heading
+            heading: 🔧 Fix-it buttons
+          - type: custom:button-card
+            name: Write new events now
+            label: Doesn't wait for the five minutes. Safe to press at any time.
+            show_label: true
+            icon: mdi:file-plus
+            tap_action:
+              action: call-service
+              service: automation.trigger
+              service_data:
+                entity_id: automation.vm_keepalive_log_tracking_append_new_eventlog_entries_to_file
+            styles:
+              card:
+                - padding: 12px
+                - height: 100%
+              name:
+                - font-size: 14px
+                - font-weight: 600
+              label:
+                - font-size: 12px
+                - white-space: normal
+                - opacity: 0.75
+                - padding-top: 4px
+              icon:
+                - width: 28px
+            grid_options:
+              columns: 6
+              rows: auto
+          - type: custom:button-card
+            entity: sensor.vm_keepalive_log_tail_attr
+            name: Refill an empty log
+            show_state: false
+            show_label: true
+            label: '[[[ return entity && !(entity.attributes.lines || '''').trim() ? ''Writes everything the hub still remembers.'' : ''Not needed: your log has events in it.''; ]]]'
+            icon: mdi:backup-restore
+            tap_action:
+              action: '[[[ return entity && !(entity.attributes.lines || '''').trim() ? ''call-service'' : ''none''; ]]]'
+              service: script.turn_on
+              service_data:
+                entity_id: script.vm_keepalive_reset_marker_to_0
+              confirmation:
+                text: Write everything the hub remembers to the empty log file? It can take up to five minutes.
+            hold_action:
+              action: none
+            styles:
+              card:
+                - padding: 12px
+                - height: 100%
+                - opacity: '[[[ return entity && !(entity.attributes.lines || '''').trim() ? 1 : 0.5; ]]]'
+              name:
+                - font-size: 14px
+                - font-weight: 600
+              label:
+                - font-size: 12px
+                - white-space: normal
+                - opacity: 0.75
+                - padding-top: 4px
+              icon:
+                - width: 28px
+            grid_options:
+              columns: 6
+              rows: auto
+          - type: heading
+            heading: ⚙️ Technical details
+          - type: entities
+            grid_options:
+              columns: full
+            entities:
+              - entity: sensor.vm_last_event_time
+                name: Hub's newest event
+              - entity: sensor.vm_last_processed_local
+                name: Bookmark (logged up to)
+              - entity: sensor.vm_keepalive_new_since_marker
+                name: Events waiting
+              - entity: sensor.vm_keepalive_eventlog_json
+                name: Events the hub remembers
+              - entity: sensor.vm_keepalive_log_tracking_txt_size_mb
+                name: Log file size
+          - type: markdown
+            content: The **bookmark** marks the last event copied to your log, so nothing gets written twice.
+            grid_options:
+              columns: full
+  - title: VM – Guide
+    path: guide
+    icon: mdi:book-open-variant
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: 🎯 What this is for
+            heading_style: title
+          - type: markdown
+            content: |
+              Virgin Media's hub only remembers its recent events, sometimes just a couple of weeks. This project **copies every event into your own log file**, so you keep the full history.
+
+              If you ever need support, you can give them exact dates and times, even for events the hub has since forgotten. That helps everyone find a fault faster.
+
+              🤝 This is an unofficial hobby project, not connected to or endorsed by Virgin Media.
+
+              🏷️ **Version:** 1.0.0
+            grid_options:
+              columns: full
+        column_span: 1
+      - type: grid
+        cards:
+          - type: heading
+            heading: ⚙️ How it works
+            heading_style: title
+          - type: markdown
+            content: |
+              1. 📡 **The hub** notes an event, such as a dropout.
+              2. 🏠 **Home Assistant** reads the hub's list every minute.
+              3. ✍️ **The log writer** copies anything new into your log file, every five minutes.
+              4. 🔖 **The bookmark** marks the last event copied, so it knows where to carry on.
+              5. 📊 **This dashboard** shows it all.
+
+              The bookmark is called the *marker* or *epoch* in the code.
+            grid_options:
+              columns: full
+        column_span: 1
+      - type: grid
+        cards:
+          - type: heading
+            heading: 🗂️ What each tab is for
+            heading_style: title
+          - type: markdown
+            content: |
+              | Tab | The question it answers |
+              |:--|:--|
+              | 📋 **Current Log** | What does the hub remember now? |
+              | 📅 **Today** | Has anything gone wrong today? |
+              | 📊 **History** | Which days were bad, and how? |
+              | 🩺 **Logging Health** | Is my log being kept? |
+              | 📖 **Guide** | How does this all work? |
+
+              **Two looks are enough:** 📅 Today for your line, 🩺 Logging Health for your log.
+            grid_options:
+              columns: full
+        column_span: 1
+      - type: grid
+        cards:
+          - type: heading
+            heading: 🚦 What the messages mean
+            heading_style: title
+          - type: markdown
+            content: |
+              **🔴 Your internet probably dropped**
+              - **T4:** the hub lost contact with the network
+              - **Loss of Sync:** the hub lost the network's signal
+              - **SYNC failure:** the hub can't lock onto the signal
+
+              **🟠 Watch if there are a lot**
+              - **T3:** the hub called the network and got no reply
+              - **T2:** the hub is waiting for its turn to say hello
+              - **T1:** the hub can't start talking to the network
+              - **MDD:** the channel list didn't arrive
+              - **Power warning:** about how strongly the hub transmits
+
+              **🟢 Usually fine**
+              - **Reconnected:** back online, so check what happened just before
+              - **DHCP warning:** routine
+              - **US profile change, GUI login:** routine
+
+              The **What is…?** buttons on the 📅 Today tab explain more.
+            grid_options:
+              columns: full
+        column_span: 1
+      - type: grid
+        cards:
+          - type: heading
+            heading: 🆘 If something looks wrong
+            heading_style: title
+          - type: markdown
+            content: |
+              | What you see | What to do |
+              |:--|:--|
+              | 🩺 shows ❌ | Follow the advice at the top of that tab |
+              | Nothing new for days | 😀 Good news. A healthy line is quiet |
+              | Grey squares on 📊 | The hub no longer remembers those days. Look in the log file |
+              | A message saying the log has stopped | Open 🩺 Logging Health and follow the advice |
+              | "Entity not found" | A sensor's name has changed in the code |
+
+              ⚠️ **Don't move the bookmark to "freshen" the data.** That writes events twice. A quiet hub has nothing new to give.
+            grid_options:
+              columns: full
+        column_span: 1
+      - type: grid
+        cards:
+          - type: heading
+            heading: ☎️ Before you contact support
+            heading_style: title
+          - type: markdown
+            content: |
+              1. 🔌 Check the cable is finger-tight at the hub and the wall.
+              2. 🔄 Restart the hub once.
+              3. 📊 Open **History** and note the red days.
+              4. 🔎 Copy the times from **What actually happened**.
+
+              **Say something like:** *"On the 20th I had 17 T4 timeouts and three reconnections between 11:30 and 14:30. Would it help if I sent you the log?"*
+
+              🔒 Take out the **CM-MAC** and **CMTS-MAC** numbers before posting a log in public.
+            grid_options:
+              columns: full
+        column_span: 1
+      - type: grid
+        cards:
+          - type: heading
+            heading: 📁 Where everything lives
+            heading_style: title
+          - type: markdown
+            content: |
+              📜 **Your log**
+
+              ```
+              /config/z_file_notifications/vm_keepalive_log_tracking.txt
+              ```
+
+              🧩 **The code**, all in one folder. Start with the 00_readme file
+
+              ```
+              /config/packages/vm_keepalive/
+              ```
+
+              📡 **The hub's own list**, which you can open in a browser at home
+
+              ```
+              https://192.168.0.1/rest/v1/cablemodem/eventlog
+              ```
+
+              ✍️ **What writes the log:** `notify.hub5_event_log`
+
+              🧱 **Add-ons needed from HACS:** button-card, card-mod
+
+              🔍 **To see the last few lines of the log,** paste this in the terminal
+
+              ```
+              tail -n 5 /config/z_file_notifications/vm_keepalive_log_tracking.txt
+              ```
+            grid_options:
+              columns: full
+        column_span: 2
+      - type: grid
+        cards:
+          - type: heading
+            heading: 💾 How to change this dashboard
+            heading_style: title
+          - type: markdown
+            content: |
+              1. ✏️ Click the pencil, then the three dots, then **Raw configuration editor**.
+              2. 📋 Copy everything into a text file **first**. That's your way back.
+              3. Make your change and press **Save**.
+
+              **Keep a dated copy** after every change, somewhere other than Home Assistant.
+            grid_options:
+              columns: full
+        column_span: 1

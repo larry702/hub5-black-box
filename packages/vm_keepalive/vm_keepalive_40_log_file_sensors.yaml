@@ -1,0 +1,68 @@
+# =============================================================================
+# vm_keepalive_40_log_file_sensors.yaml: READS YOUR LOG FILE
+# =============================================================================
+# Runs small shell commands to read the end of the file, its size, and today's
+# T3 and T4 counts.
+# =============================================================================
+
+command_line:
+  # Last 40 lines, in attribute "lines"
+  - sensor:
+      name: vm_keepalive_log_tail_attr
+      unique_id: 8dfc1a8f-4d1e-4ef1-a1d9-0d50cfe6f8b1
+      command: >-
+        /bin/sh -c '
+          f="/config/z_file_notifications/vm_keepalive_log_tracking.txt";
+          [ -f "$f" ] || { printf "{\"lines\":\"\"}\n"; exit 0; };
+          tail -n 40 "$f" |
+            python3 -c "import json,sys; print(json.dumps({\"lines\": sys.stdin.read()}))"
+        '
+      scan_interval: 30
+      command_timeout: 10
+      value_template: "ok"
+      json_attributes:
+        - lines
+
+  - sensor:
+      name: vm_keepalive_log_tracking_txt_size_mb
+      unique_id: 3d72c0a0-0c52-4c0b-9de0-0c1e2d8a1f8f
+      command: >-
+        /bin/sh -c 'stat -c %s /config/z_file_notifications/vm_keepalive_log_tracking.txt 2>/dev/null || echo 0'
+      scan_interval: 60
+      command_timeout: 10
+      unit_of_measurement: "MB"
+      value_template: >
+        {% set bytes = value | int(0) %}
+        {{ (bytes / 1048576) | round(2) }}
+
+  # T3 lines written to the log today
+  - sensor:
+      name: vm_keepalive_t3_today
+      unique_id: 6fdc1a6a-63e2-4aa6-a5e5-7d8f4b5b7c0b
+      command: >-
+        /bin/sh -c '
+          f="/config/z_file_notifications/vm_keepalive_log_tracking.txt";
+          D="$(date +"%d %b %Y:")";
+          [ -f "$f" ] || { echo 0; exit 0; };
+          grep -F "$D" "$f" | grep -E "T3" | wc -l
+        '
+      scan_interval: 60
+      command_timeout: 10
+      value_template: "{{ value | int(0) }}"
+      unit_of_measurement: "events"
+
+  # T4 lines written to the log today
+  - sensor:
+      name: vm_keepalive_t4_today
+      unique_id: 3c8b4b6a-4b0d-4c4c-9b1e-4f2d8b4c1a8c
+      command: >-
+        /bin/sh -c '
+          f="/config/z_file_notifications/vm_keepalive_log_tracking.txt";
+          D="$(date +"%d %b %Y:")";
+          [ -f "$f" ] || { echo 0; exit 0; };
+          grep -F "$D" "$f" | grep -E "T4" | wc -l
+        '
+      scan_interval: 60
+      command_timeout: 10
+      value_template: "{{ value | int(0) }}"
+      unit_of_measurement: "events"

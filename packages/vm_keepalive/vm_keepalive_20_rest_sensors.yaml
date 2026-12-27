@@ -1,0 +1,33 @@
+# =============================================================================
+# vm_keepalive_20_rest_sensors.yaml: READS THE HUB
+# =============================================================================
+# Fetches the hub's event list every minute.
+# Everything else depends on sensor.vm_keepalive_eventlog_json.
+# =============================================================================
+
+sensor:
+  ######################################################
+  # VM Hub 5 — JSON event log (authoritative, compact)
+  ######################################################
+  - platform: rest
+    name: vm_keepalive_eventlog_json
+    unique_id: 5b0c9a52-3c0e-4a57-9d0b-6f1f0a7e21c4
+    # In modem mode the hub is normally at 192.168.100.1 instead
+    resource: https://192.168.0.1/rest/v1/cablemodem/eventlog
+    verify_ssl: false
+    scan_interval: 60
+    timeout: 10
+    headers:
+      User-Agent: HomeAssistant
+
+    # State is just a count; safe if eventlog missing
+    value_template: >
+      {% if value_json is defined and value_json.eventlog is defined %}
+        {{ value_json.eventlog | count }}
+      {% else %}
+        0
+      {% endif %}
+
+    # Attributes: pulls eventlog if present; if missing, attribute simply won't exist
+    json_attributes:
+      - eventlog

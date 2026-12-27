@@ -1,0 +1,282 @@
+# =============================================================================
+# vm_keepalive_60_automations.yaml: RUNS BY ITSELF
+# =============================================================================
+# Append       copies new hub events into the log. Leave ON.
+# Self-heal    corrects the bookmark if it gets ahead of the hub. Leave ON.
+# Stopped      tells you if the log stops. Leave ON.
+# Drops        tells you when the hub or internet stops answering. Optional.
+# =============================================================================
+
+automation:
+  - id: "1757870425268"
+    alias: VM Keepalive Log Hub - Internet drops
+    description: "Tells you when the hub or the internet stops answering a ping."
+    triggers:
+      - trigger: state
+        entity_id:
+          - binary_sensor.192_168_0_1
+          - binary_sensor.8_8_8_8
+        to: "off"
+    condition: []
+    action:
+      - action: logbook.log
+        data:
+          name: Connectivity
+          message: "{{ trigger.entity_id }} went offline at {{ now() }}"
+      - action: persistent_notification.create
+        data:
+          title: Connectivity drop
+          message: "{{ trigger.entity_id }} went offline at {{ now() }}"
+
+  - id: "1758005516065"
+    alias: VM Keepalive Log Tracking – append new eventlog entries to file
+    description: >
+      APPEND ONLY NEW entries, keeping file chronological (Old to New).
+      Triggers:
+        a) State change of eventlog sensor
+        b) Template: newest entry > marker
+        c) Watchdog every 5 minutes
+
+    triggers:
+      - trigger: state
+        entity_id: sensor.vm_keepalive_eventlog_json
+
+      - trigger: template
+        value_template: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {% if ev|count > 0 %}
+            {% set s = (ev[0].get('datetime') or ev[0].get('time') or ev[0].get('timestamp') or ev[0].get('date')) | string %}
+            {% if s and (s | regex_match('^\\d{2}-\\d{2}-\\d{4} \\d{2}:\\d{2}:\\d{2}$')) %}
+              {% set ts = as_timestamp(strptime(s, "%d-%m-%Y %H:%M:%S"), default=0) | int %}
+            {% else %}
+              {% set ts = as_timestamp(s, default=0) | int %}
+            {% endif %}
+            {{ ts > (states('input_number.vm_keepalive_last_processed_epoch') | int(0)) }}
+          {% else %}
+            false
+          {% endif %}
+
+      - trigger: time_pattern
+        minutes: "/5"
+
+    condition: []
+
+    action:
+      # variables are an ACTION step on purpose. At automation level they
+      # are worked out before a run is queued, so two triggers firing together
+      # would both use the old marker and write the same lines twice.
+      - variables:
+          ev: "{{ state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] }}"
+          last_epoch: "{{ states('input_number.vm_keepalive_last_processed_epoch') | int(0) }}"
+
+          body: >
+            {% set out = namespace(s='') %}
+            {% for e in (ev | reverse) %}
+              {% set s = (e.get('datetime') or e.get('time') or e.get('timestamp') or e.get('date')) | string %}
+              {% if s and (s | regex_match('^\\d{2}-\\d{2}-\\d{4} \\d{2}:\\d{2}:\\d{2}$')) %}
+                {% set ts = as_timestamp(strptime(s, "%d-%m-%Y %H:%M:%S"), default=0) | int %}
+              {% else %}
+                {% set ts = as_timestamp(s, default=0) | int %}
+              {% endif %}
+              {% if ts > last_epoch %}
+                {% set when = ts | timestamp_custom("%d %b %Y: %H:%M:%S", true) %}
+                {% set lvl = e.get('priority') or e.get('level') or e.get('severity') or 'n/a' %}
+                {% set msg = e.get('message') or '' %}
+                {% set out.s = out.s ~ when ~ '  ' ~ lvl ~ '  ' ~ msg ~ '\n' %}
+              {% endif %}
+            {% endfor %}
+            {{ out.s.strip() }}
+
+          new_count: >
+            {% set b = body | trim %}
+            {{ 0 if b == '' else (b.count('\n') + 1) }}
+
+          first_ts: >
+            {% set ns = namespace(t=0) %}
+            {% for e in (ev | reverse) %}
+              {% set s = (e.get('datetime') or e.get('time') or e.get('timestamp') or e.get('date')) | string %}
+              {% if s and (s | regex_match('^\\d{2}-\\d{2}-\\d{4} \\d{2}:\\d{2}:\\d{2}$')) %}
+                {% set ts = as_timestamp(strptime(s, "%d-%m-%Y %H:%M:%S"), default=0) | int %}
+              {% else %}
+                {% set ts = as_timestamp(s, default=0) | int %}
+              {% endif %}
+              {% if ts > last_epoch and ns.t == 0 %}
+                {% set ns.t = ts %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.t }}
+
+          last_ts: >
+            {% set ns = namespace(t=0) %}
+            {% for e in ev %}
+              {% set s = (e.get('datetime') or e.get('time') or e.get('timestamp') or e.get('date')) | string %}
+              {% if s and (s | regex_match('^\\d{2}-\\d{2}-\\d{4} \\d{2}:\\d{2}:\\d{2}$')) %}
+                {% set ts = as_timestamp(strptime(s, "%d-%m-%Y %H:%M:%S"), default=0) | int %}
+              {% else %}
+                {% set ts = as_timestamp(s, default=0) | int %}
+              {% endif %}
+              {% if ts > last_epoch and ts > ns.t %}
+                {% set ns.t = ts %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.t }}
+
+          # T3/T4 lines about to be written, and T3/T4 seen in the last hour
+          new_t3: >
+            {{ body.split('\n') | select('search', '(?i)\\bT3\\b') | list | count }}
+          new_t4: >
+            {{ body.split('\n') | select('search', '(?i)\\bT4\\b') | list | count }}
+          hour_t3: >
+            {% set ns = namespace(c=0) %}
+            {% for e in ev %}
+              {% set s = (e.get('datetime') or e.get('time') or e.get('timestamp') or e.get('date')) | string %}
+              {% if s and (s | regex_match('^\\d{2}-\\d{2}-\\d{4} \\d{2}:\\d{2}:\\d{2}$')) %}
+                {% set ts = as_timestamp(strptime(s, "%d-%m-%Y %H:%M:%S"), default=0) | int %}
+              {% else %}
+                {% set ts = as_timestamp(s, default=0) | int %}
+              {% endif %}
+              {% if ts > as_timestamp(now()) - 3600 and (e.get('message') or '') | string | regex_search('(?i)\\bT3\\b') %}
+                {% set ns.c = ns.c + 1 %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.c }}
+          hour_t4: >
+            {% set ns = namespace(c=0) %}
+            {% for e in ev %}
+              {% set s = (e.get('datetime') or e.get('time') or e.get('timestamp') or e.get('date')) | string %}
+              {% if s and (s | regex_match('^\\d{2}-\\d{2}-\\d{4} \\d{2}:\\d{2}:\\d{2}$')) %}
+                {% set ts = as_timestamp(strptime(s, "%d-%m-%Y %H:%M:%S"), default=0) | int %}
+              {% else %}
+                {% set ts = as_timestamp(s, default=0) | int %}
+              {% endif %}
+              {% if ts > as_timestamp(now()) - 3600 and (e.get('message') or '') | string | regex_search('(?i)\\bT4\\b') %}
+                {% set ns.c = ns.c + 1 %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.c }}
+
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: "{{ new_count | int(0) > 0 }}"
+              # If notify.hub5_event_log is missing, wait. Otherwise the bookmark would
+              # move on and the events would be lost.
+              - condition: template
+                value_template: "{{ states.notify.hub5_event_log is not none and not is_state('notify.hub5_event_log', 'unavailable') }}"
+            sequence:
+              - action: notify.send_message
+                target:
+                  entity_id: notify.hub5_event_log
+                data:
+                  message: "{{ body }}"
+
+              - action: input_number.set_value
+                target:
+                  entity_id: input_number.vm_keepalive_last_processed_epoch
+                data:
+                  value: "{{ [last_epoch, last_ts] | max }}"
+              - action: counter.set_value
+                target:
+                  entity_id: counter.vm_keepalive_log_tracking_t3_total
+                data:
+                  value: "{{ states('counter.vm_keepalive_log_tracking_t3_total') | int(0) + new_t3 }}"
+              - action: counter.set_value
+                target:
+                  entity_id: counter.vm_keepalive_log_tracking_t4_total
+                data:
+                  value: "{{ states('counter.vm_keepalive_log_tracking_t4_total') | int(0) + new_t4 }}"
+        default: []
+
+      # Rolling last-hour counts, refreshed on every run (at least every 5 min).
+      # These drive "vm_keepalive_log_tracking DOCSIS OK".
+      - action: counter.set_value
+        target:
+          entity_id: counter.vm_keepalive_log_tracking_t3_hourly
+        data:
+          value: "{{ hour_t3 }}"
+      - action: counter.set_value
+        target:
+          entity_id: counter.vm_keepalive_log_tracking_t4_hourly
+        data:
+          value: "{{ hour_t4 }}"
+    mode: queued
+    max: 10
+
+    trace:
+      stored_traces: 25
+
+  - id: vm_keepalive_self_heal_marker_if_ahead
+    alias: VM Keepalive – self-heal marker if ahead
+    description: "If marker is ahead of newest epoch, rewind marker by grace seconds."
+    triggers:
+      - trigger: time_pattern
+        minutes: "/1"
+    variables:
+      ev: "{{ state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] }}"
+      # newest PLAUSIBLE time. A 1970 date (hub clock not set yet) is ignored,
+      # otherwise the marker would rewind to 1970 and replay the whole page.
+      newest_epoch: >
+        {% set ns = namespace(t=0) %}
+        {% for e in ev %}
+          {% set s = (e.get('datetime') or e.get('time') or e.get('timestamp') or e.get('date')) | string %}
+          {% if s and (s | regex_match('^\\d{2}-\\d{2}-\\d{4} \\d{2}:\\d{2}:\\d{2}$')) %}
+            {% set ts = as_timestamp(strptime(s, "%d-%m-%Y %H:%M:%S"), default=0) | int %}
+          {% else %}
+            {% set ts = as_timestamp(s, default=0) | int %}
+          {% endif %}
+          {% if ts > 1577836800 and ts > ns.t %}
+            {% set ns.t = ts %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.t }}
+      last_epoch: "{{ states('input_number.vm_keepalive_last_processed_epoch') | int(0) }}"
+      grace: 60
+    condition:
+      - condition: template
+        value_template: "{{ newest_epoch > 0 and last_epoch > newest_epoch }}"
+    action:
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.vm_keepalive_last_processed_epoch
+        data:
+          value: "{{ newest_epoch - grace }}"
+      - action: persistent_notification.create
+        data:
+          title: VM keepalive – marker self-healed
+          message: >
+            Marker was ahead ({{ last_epoch }}) of newest ({{ newest_epoch }}).
+            Set marker to {{ newest_epoch - grace }} (newest - {{ grace }}s) to resume appends.
+    mode: single
+
+  - id: vm_keepalive_logging_stopped_alert
+    alias: VM Keepalive – logging stopped alert
+    description: "Sends a message if the log has not been kept for 30 minutes."
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.vm_keepalive_logging_ok
+        to: "off"
+        for: "00:20:00"
+        id: stopped
+      - trigger: state
+        entity_id: binary_sensor.vm_keepalive_logging_ok
+        to: "on"
+        id: working
+    conditions: []
+    actions:
+      - choose:
+          - conditions:
+              - condition: trigger
+                id: stopped
+            sequence:
+              - action: persistent_notification.create
+                data:
+                  title: ❌ The hub event log has stopped
+                  message: >
+                    {{ states('sensor.vm_keepalive_logging_status') }}.
+                    Open the Logging Health tab to see what to do.
+                  notification_id: vm_keepalive_logging
+        default:
+          - action: persistent_notification.dismiss
+            data:
+              notification_id: vm_keepalive_logging
+    mode: single

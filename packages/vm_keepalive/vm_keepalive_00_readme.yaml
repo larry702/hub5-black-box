@@ -1,0 +1,35 @@
+# =============================================================================
+# vm_keepalive_00_readme.yaml: START HERE (comments only)
+# =============================================================================
+# Hub 5 Black Box, version 1.0.0
+# Keeps a permanent copy of the Virgin Media Hub 5 event log.
+# Unofficial. Not connected to or endorsed by Virgin Media.
+# =============================================================================
+#
+# WHAT IS WHERE
+#   00_readme              this file
+#   10_helpers             stored values: the bookmark and counters
+#   20_rest_sensors        reads the hub
+#   30_template_sensors    works things out from the hub list
+#   40_log_file_sensors    reads the log file
+#   50_scripts             things you start by hand
+#   60_automations         runs by itself
+#
+# HOW IT WORKS
+#   hub -> Home Assistant (every minute) -> log writer -> log file
+#   The bookmark (input_number.vm_keepalive_last_processed_epoch) is the time of
+#   the last event written. Only newer events are written, then it moves on.
+#
+#   Hub list   https://192.168.0.1/rest/v1/cablemodem/eventlog  (no login)
+#   Log file   /config/z_file_notifications/vm_keepalive_log_tracking.txt
+#   Log line   26 Dec 2026: 13:29:06  notice  message
+#
+# YOU MAKE THESE ON SCREEN (see the README)
+#   notify.hub5_event_log        File integration -> the log file above
+#   binary_sensor.192_168_0_1    Ping integration -> 192.168.0.1 (the hub)
+#   binary_sensor.8_8_8_8        Ping integration -> 8.8.8.8 (the internet)
+#
+# NAMES
+#   Entities start with vm_keepalive_, the project's first name. The dashboard
+#   relies on them, so rename them in both places or not at all.
+# =============================================================================

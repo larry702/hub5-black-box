@@ -1,0 +1,483 @@
+# =============================================================================
+# vm_keepalive_30_template_sensors.yaml: WORKS THINGS OUT FROM THE HUB LIST
+# =============================================================================
+# Counts, last event, events waiting, connection status and logging status.
+# =============================================================================
+
+template:
+  - sensor:
+      # PURPOSE: Count upstream T3 timeout errors on the currently loaded modem eventlog page.
+      # INPUTS: sensor.vm_keepalive_eventlog_json (attribute: eventlog[])
+      - name: "vm_keepalive_log_tracking T3 timeouts (current log page)"
+        unique_id: 4ec79caf-76a7-44ec-814d-fbef676e084e
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {{ ev | selectattr('message','search','(?i)T3\\s*(?:time\\s*-?\\s*out|timeout)') | list | count }}
+
+      # PURPOSE: Count severe T4 timeout errors on the current modem log page.
+      # INPUTS: sensor.vm_keepalive_eventlog_json (attribute: eventlog[])
+      - name: "vm_keepalive_log_tracking T4 timeouts (current log page)"
+        unique_id: b161d30e-bb26-44d0-b600-d1b51b8ddb7d
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {{ ev | selectattr('message','search','(?i)T4\\s*(?:time\\s*-?\\s*out|timeout)') | list | count }}
+
+      # PURPOSE: Expose the number of entries in the currently loaded modem eventlog.
+      # INPUTS: sensor.vm_keepalive_eventlog_json (state)
+      - name: "vm_keepalive_log_tracking eventlog length"
+        unique_id: e7fdf020-4829-4cb4-bf49-aa771ffd9ae8
+        state: >
+          {{ states('sensor.vm_keepalive_eventlog_json') | int(0) }}
+
+      # PURPOSE: Show the newest event message from the modem log for quick inspection.
+      # INPUTS: sensor.vm_keepalive_eventlog_json (attribute: eventlog[])
+      - name: "vm_keepalive_log_tracking first message"
+        unique_id: 85356374-56f4-4ce2-bfb7-db401cf17c83
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {{ (ev[0].message | string)[:250] if ev|count>0 and 'message' in ev[0] else 'n/a' }}
+
+      # PURPOSE: Convert the last processed epoch marker into local human-readable time.
+      # INPUTS: input_number.vm_keepalive_last_processed_epoch
+      - name: "VM last processed (local)"
+        unique_id: d7c940d8-5ef3-4a6e-9466-53a1a543b2ad
+        state: >
+          {% set e = states('input_number.vm_keepalive_last_processed_epoch') | int(0) %}
+          {{ e | timestamp_custom('%d %b: %H:%M:%S', true) if e > 0 else 'n/a' }}
+
+      # PURPOSE: Extract and format the timestamp of the newest modem log entry.
+      # INPUTS: sensor.vm_keepalive_eventlog_json (attribute: eventlog[])
+      - name: "VM last event time"
+        unique_id: 7a087a40-d199-49af-a1e6-73b5c95a1516
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {% if ev|count > 0 %}
+            {% set s = (ev[0].get('datetime') or ev[0].get('time') or ev[0].get('timestamp') or ev[0].get('date')) | string %}
+            {% if s is string and s | regex_match('^\\d{2}-\\d{2}-\\d{4} \\d{2}:\\d{2}:\\d{2}$') %}
+              {{ as_timestamp(strptime(s, "%d-%m-%Y %H:%M:%S")) | timestamp_custom('%d %b: %H:%M:%S', true) }}
+            {% else %}
+              {{ as_timestamp(s, default=0) | timestamp_custom('%d %b: %H:%M:%S', true) if as_timestamp(s,0)>0 else s }}
+            {% endif %}
+          {% else %}n/a{% endif %}
+
+      # PURPOSE: Show the severity / priority of the newest modem event.
+      # INPUTS: sensor.vm_keepalive_eventlog_json (attribute: eventlog[])
+      - name: "VM last event level"
+        unique_id: 4ec79caf-76a7-44ec-814d-c988998df0990
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {{ ev[0].get('priority') if ev|count > 0 else 'n/a' }}
+
+      # PURPOSE: Show the full message text of the newest modem event.
+      # INPUTS: sensor.vm_keepalive_eventlog_json (attribute: eventlog[])
+      - name: "VM last event message"
+        unique_id: ccbdff1f-abf5-452c-bab1-8e7d926a919d
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {{ (ev[0].get('message') | string)[:250] if ev|count > 0 else 'n/a' }}
+
+      # PURPOSE: Count T1 timeout occurrences on the current log page.
+      # INPUTS: sensor.vm_keepalive_eventlog_json (attribute: eventlog[])
+      - name: "VM keepalive T1 timeouts (current page)"
+        unique_id: d9abf520-37db-4632-95e5-3a5e1c10cc8a
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {% set text = ev | map(attribute='message') | reject('equalto', none) | join('\n') %}
+          {{ (text | regex_findall('(?i)\\bT1\\b') | list | count) }}
+
+      # PURPOSE: Count T2 timeout occurrences on the current log page.
+      # INPUTS: sensor.vm_keepalive_eventlog_json (attribute: eventlog[])
+      - name: "VM keepalive T2 timeouts (current page)"
+        unique_id: 12f89a46-9902-4760-b54c-864d2f8c3ef6
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {% set text = ev | map(attribute='message') | reject('equalto', none) | join('\n') %}
+          {{ (text | regex_findall('(?i)\\bT2\\b') | list | count) }}
+
+      # PURPOSE: Count downstream synchronization failures on the current log page.
+      # INPUTS: sensor.vm_keepalive_eventlog_json (attribute: eventlog[])
+      - name: "VM keepalive SYNC/Timing failures (current page)"
+        unique_id: 07505176-c08e-4896-af10-012167bfb306
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {% set text = ev | map(attribute='message') | reject('equalto', none) | join('\n') %}
+          {{ (text | regex_findall('(?i)SYNC\\s+Timing\\s+Synchronization\\s+failure') | list | count) }}
+
+      # PURPOSE: Count Loss-of-Sync events on the current log page.
+      # INPUTS: sensor.vm_keepalive_eventlog_json (attribute: eventlog[])
+      - name: "VM keepalive Loss of Sync (current page)"
+        unique_id: ed92f3ad-2e94-448d-87ab-20d5a998ec4f
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {% set text = ev | map(attribute='message') | reject('equalto', none) | join('\n') %}
+          {{ (text | regex_findall('(?i)Loss\\s+of\\s+Sync') | list | count) }}
+
+      # PURPOSE: Count MAC Domain Descriptor (MDD) related events on the current page.
+      # INPUTS: sensor.vm_keepalive_eventlog_json (attribute: eventlog[])
+      - name: "VM keepalive MDD timeouts (current page)"
+        unique_id: 0eb6c4ca-728a-4704-9929-0bebad5fc760
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {% set text = ev | map(attribute='message') | reject('equalto', none) | join('\n') %}
+          {{ (text | regex_findall('(?i)\\bMDD\\b') | list | count) }}
+
+      # PURPOSE: Count modem registration / provisioning phase failures.
+      # INPUTS: sensor.vm_keepalive_eventlog_json (attribute: eventlog[])
+      - name: "VM keepalive registration issues (current page)"
+        unique_id: 4d266d15-d260-4968-ab13-60251e13afa2
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {% set text = ev | map(attribute='message') | reject('equalto', none) | join('\n') %}
+          {{ (text | regex_findall('(?i)REGISTRATION|Waiting\\s+for\\s+Operational') | list | count) }}
+
+      # PURPOSE: Count DHCP warning messages on the current log page.
+      # INPUTS: sensor.vm_keepalive_eventlog_json (attribute: eventlog[])
+      - name: "VM keepalive DHCP warnings (current page)"
+        unique_id: ba90a0d0-9017-492c-ad01-6dfb96d6dce4
+        unit_of_measurement: "events"
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {% set text = ev | map(attribute='message') | reject('equalto', none) | join('\n') %}
+          {{ (text | regex_findall('(?i)DHCP\\s+WARNING') | list | count) }}
+
+      # PURPOSE: Count generic T3 mentions using JSON parsing only (sanity check).
+      # INPUTS: sensor.vm_keepalive_eventlog_json (attribute: eventlog[])
+      - name: "VM keepalive T3 timeouts (current page, JSON)"
+        unique_id: 85c77f52-7b87-4662-99ea-7eef4a83ffaa
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {% set text = ev | map(attribute='message') | reject('equalto', none) | join('\n') %}
+          {{ (text | regex_findall('(?i)\\bT3\\b') | list | count) }}
+
+      # PURPOSE: Count generic T4 mentions using JSON parsing only (sanity check).
+      # INPUTS: sensor.vm_keepalive_eventlog_json (attribute: eventlog[])
+      - name: "VM keepalive T4 timeouts (current page, JSON)"
+        unique_id: 4ec79caf-76a7-44ec-814d-9989cc98454
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {% set text = ev | map(attribute='message') | reject('equalto', none) | join('\n') %}
+          {{ (text | regex_findall('(?i)\\bT4\\b') | list | count) }}
+
+      # PURPOSE: Count DHCP warnings that occurred since local midnight.
+      # INPUTS: sensor.vm_keepalive_eventlog_json (attribute: eventlog[])
+      - name: "VM DHCP warnings (today)"
+        unique_id: 5948708f-183c-44a4-b655-70f58376c74b
+        unit_of_measurement: "events"
+        availability: "{{ (state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or []) | count > 0 }}"
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {% set start = as_timestamp(now().replace(hour=0, minute=0, second=0, microsecond=0)) | int %}
+          {% set n = namespace(c=0) %}
+          {% for e in ev %}
+            {% set s = (e.get('datetime') or e.get('time') or e.get('timestamp') or e.get('date')) | string %}
+            {% if s and (s | regex_match('^\\d{2}-\\d{2}-\\d{4} \\d{2}:\\d{2}:\\d{2}$')) %}
+              {% set ts = as_timestamp(strptime(s, "%d-%m-%Y %H:%M:%S"), default=0) | int %}
+            {% else %}
+              {% set ts = as_timestamp(s, default=0) | int %}
+            {% endif %}
+            {% set msg = e.get('message') | default('', true) %}
+            {% if ts >= start and (msg | regex_search('(?i)DHCP.*WARNING')) %}
+              {% set n.c = n.c + 1 %}
+            {% endif %}
+          {% endfor %}
+          {{ n.c }}
+  - binary_sensor:
+      - name: "Hub 5 Online"
+        unique_id: 306e4c6a-4a63-439d-9b63-21595d155eec
+        device_class: connectivity
+        # Unavailable, not "offline", if the ping sensor itself is missing
+        availability: "{{ has_value('binary_sensor.192_168_0_1') }}"
+        state: >-
+          {{ is_state('binary_sensor.192_168_0_1', 'on') }}
+
+      - name: "Google DNS Online"
+        unique_id: 1f0041ef-14c9-4cb5-b32a-aad23e41dad0
+        device_class: connectivity
+        # Unavailable, not "offline", if the ping sensor itself is missing
+        availability: "{{ has_value('binary_sensor.8_8_8_8') }}"
+        state: >-
+          {{ is_state('binary_sensor.8_8_8_8', 'on') }}
+
+      - name: "vm_keepalive_log_tracking DOCSIS OK"
+        unique_id: fec04ffd-239c-4bb3-9722-b5cff74539ba
+        device_class: connectivity
+        state: >-
+          {{ states('counter.vm_keepalive_log_tracking_t3_hourly') | int(0) == 0 and
+             states('counter.vm_keepalive_log_tracking_t4_hourly') | int(0) == 0 }}
+
+
+  # If you don’t already have these T3/T4 “current page” counters from the JSON sensor
+  - sensor:
+      - name: vm_keepalive_t3_count_current
+        unique_id: eac30e39-14b7-45d3-ae2a-a69396dc4868
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {{
+            ev | selectattr('message','defined')
+               | map(attribute='message')
+               | select('search','(?i)\\bT3\\b|No\\s+Ranging\\s+Response.*T3')
+               | list | count
+          }}
+      - name: vm_keepalive_t4_count_current
+        unique_id: 032bf9db-f4d5-45a0-ba03-68eec8a5faf8
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {{
+            ev | selectattr('message','defined')
+               | map(attribute='message')
+               | select('search','(?i)\\bT4\\b|Unicast\\s+Maintenance.*T4|no\\s+opportunities.*T4')
+               | list | count
+          }}
+
+  # adds attribute "lines" so your Lovelace preview can show the new entries
+  - sensor:
+      - name: vm_keepalive_new_since_marker
+        unique_id: fbf3b95d-1f52-4e3a-9a1f-30effca8c854
+        unit_of_measurement: "evt"
+        icon: mdi:update
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {% set last = states('input_number.vm_keepalive_last_processed_epoch') | int(0) %}
+          {% set n = namespace(c=0) %}
+          {% for e in ev %}
+            {% set s = (e.get('datetime') or e.get('time') or e.get('timestamp') or e.get('date')) | string %}
+            {% if s and (s | regex_match('^\\d{2}-\\d{2}-\\d{4} \\d{2}:\\d{2}:\\d{2}$')) %}
+              {% set ts = as_timestamp(strptime(s, "%d-%m-%Y %H:%M:%S"), default=0) | int %}
+            {% else %}
+              {% set ts = as_timestamp(s, default=0) | int %}
+            {% endif %}
+            {% if ts > last %}
+              {% set n.c = n.c + 1 %}
+            {% endif %}
+          {% endfor %}
+          {{ n.c }}
+        attributes:
+          marker_epoch: "{{ states('input_number.vm_keepalive_last_processed_epoch') | int(0) }}"
+          marker_local: >
+            {{ (states('input_number.vm_keepalive_last_processed_epoch') | int(0))
+                | timestamp_custom('%d %b %H:%M:%S', true) }}
+          lines: >
+            {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+            {% set last = states('input_number.vm_keepalive_last_processed_epoch') | int(0) %}
+            {% set out = namespace(s='') %}
+            {% for e in (ev | reverse) %}
+              {% set s = (e.get('datetime') or e.get('time') or e.get('timestamp') or e.get('date')) | string %}
+              {% if s and (s | regex_match('^\\d{2}-\\d{2}-\\d{4} \\d{2}:\\d{2}:\\d{2}$')) %}
+                {% set ts = as_timestamp(strptime(s, "%d-%m-%Y %H:%M:%S"), default=0) | int %}
+              {% else %}
+                {% set ts = as_timestamp(s, default=0) | int %}
+              {% endif %}
+              {% if ts > last %}
+                {% set when = (ts | timestamp_custom("%d %b: %H:%M:%S", true)) if ts > 0 else s %}
+                {% set lvl  = e.get('priority') or e.get('level') or e.get('severity') or 'n/a' %}
+                {% set msg  = (e.get('message') or '') | string %}
+                {% set out.s = out.s ~ when ~ '  ' ~ lvl ~ '  ' ~ msg ~ '\n' %}
+              {% endif %}
+            {% endfor %}
+            {{ out.s.strip() }}
+
+  # VM Keepalive — "today" counters for extra DOCSIS / modem events
+  # Reads: sensor.vm_keepalive_eventlog_json (attribute: eventlog)
+  # Counts entries whose timestamp is between local midnight and next midnight.
+  - sensor:
+      # --- SYNC timing failures (downstream lock trouble) ---
+      - name: vm_keepalive_sync_fail_today
+        unique_id: 9372e740-b476-4263-873f-db2cf456970e
+        unit_of_measurement: "events"
+        icon: mdi:pulse
+        availability: "{{ (state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or []) | count > 0 }}"
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {% set start = as_timestamp(today_at()) | int %}
+          {% set end = start + 86400 %}
+          {% set n = namespace(c=0) %}
+          {% for e in ev %}
+            {% set s = (e.get('datetime') or e.get('time') or e.get('timestamp') or e.get('date')) | string %}
+            {% if s and (s | regex_match('^\\d{2}-\\d{2}-\\d{4} \\d{2}:\\d{2}:\\d{2}$')) %}
+              {% set ts = as_timestamp(strptime(s, '%d-%m-%Y %H:%M:%S'), default=0) | int %}
+            {% else %}
+              {% set ts = as_timestamp(s, default=0) | int %}
+            {% endif %}
+            {% set msg = (e.get('message') or '') | string %}
+            {% if start <= ts < end and (msg | regex_search('(?i)SYNC Timing Synchronization failure(?!.*Loss of Sync)')) %}
+              {% set n.c = n.c + 1 %}
+            {% endif %}
+          {% endfor %}
+          {{ n.c }}
+
+      # --- Loss of Sync (lost downstream lock) ---
+      - name: vm_keepalive_loss_of_sync_today
+        unique_id: fcf0588b-8407-4cba-b863-b1121122b34f
+        unit_of_measurement: "events"
+        icon: mdi:wifi-strength-off
+        availability: "{{ (state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or []) | count > 0 }}"
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {% set start = as_timestamp(today_at()) | int %}
+          {% set end = start + 86400 %}
+          {% set n = namespace(c=0) %}
+          {% for e in ev %}
+            {% set s = (e.get('datetime') or e.get('time') or e.get('timestamp') or e.get('date')) | string %}
+            {% if s and (s | regex_match('^\\d{2}-\\d{2}-\\d{4} \\d{2}:\\d{2}:\\d{2}$')) %}
+              {% set ts = as_timestamp(strptime(s, '%d-%m-%Y %H:%M:%S'), default=0) | int %}
+            {% else %}
+              {% set ts = as_timestamp(s, default=0) | int %}
+            {% endif %}
+            {% set msg = (e.get('message') or '') | string %}
+            {% if start <= ts < end and (msg | regex_search('(?i)Loss of Sync')) %}
+              {% set n.c = n.c + 1 %}
+            {% endif %}
+          {% endfor %}
+          {{ n.c }}
+
+      # --- T2 timeouts (no maintenance broadcasts) ---
+      - name: vm_keepalive_t2_today
+        unique_id: c37dad30-1298-4e9c-b2ec-de0988931bca
+        unit_of_measurement: "events"
+        icon: mdi:numeric-2-circle
+        availability: "{{ (state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or []) | count > 0 }}"
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {% set start = as_timestamp(today_at()) | int %}
+          {% set end = start + 86400 %}
+          {% set n = namespace(c=0) %}
+          {% for e in ev %}
+            {% set s = (e.get('datetime') or e.get('time') or e.get('timestamp') or e.get('date')) | string %}
+            {% if s and (s | regex_match('^\\d{2}-\\d{2}-\\d{4} \\d{2}:\\d{2}:\\d{2}$')) %}
+              {% set ts = as_timestamp(strptime(s, '%d-%m-%Y %H:%M:%S'), default=0) | int %}
+            {% else %}
+              {% set ts = as_timestamp(s, default=0) | int %}
+            {% endif %}
+            {% set msg = (e.get('message') or '') | string %}
+            {% if start <= ts < end and (msg | regex_search('(?i)T2\\s*time\\s*-?\\s*out')) %}
+              {% set n.c = n.c + 1 %}
+            {% endif %}
+          {% endfor %}
+          {{ n.c }}
+
+      # --- T1 timeouts (rare; initial ranging opportunity missed) ---
+      - name: vm_keepalive_t1_today
+        unique_id: 75efa2a2-c099-46e5-a68b-9c1932856cbd
+        unit_of_measurement: "events"
+        icon: mdi:numeric-1-circle
+        availability: "{{ (state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or []) | count > 0 }}"
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {% set start = as_timestamp(today_at()) | int %}
+          {% set end = start + 86400 %}
+          {% set n = namespace(c=0) %}
+          {% for e in ev %}
+            {% set s = (e.get('datetime') or e.get('time') or e.get('timestamp') or e.get('date')) | string %}
+            {% if s and (s | regex_match('^\\d{2}-\\d{2}-\\d{4} \\d{2}:\\d{2}:\\d{2}$')) %}
+              {% set ts = as_timestamp(strptime(s, '%d-%m-%Y %H:%M:%S'), default=0) | int %}
+            {% else %}
+              {% set ts = as_timestamp(s, default=0) | int %}
+            {% endif %}
+            {% set msg = (e.get('message') or '') | string %}
+            {% if start <= ts < end and (msg | regex_search('(?i)T1\\s*time\\s*-?\\s*out')) %}
+              {% set n.c = n.c + 1 %}
+            {% endif %}
+          {% endfor %}
+          {{ n.c }}
+
+      # --- MDD events (MAC Domain Descriptor / provisioning mode) ---
+      - name: vm_keepalive_mdd_today
+        unique_id: 545fe0d8-1725-469f-8e56-892c19355d2f
+        unit_of_measurement: "events"
+        icon: mdi:network
+        availability: "{{ (state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or []) | count > 0 }}"
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {% set start = as_timestamp(today_at()) | int %}
+          {% set end = start + 86400 %}
+          {% set n = namespace(c=0) %}
+          {% for e in ev %}
+            {% set s = (e.get('datetime') or e.get('time') or e.get('timestamp') or e.get('date')) | string %}
+            {% if s and (s | regex_match('^\\d{2}-\\d{2}-\\d{4} \\d{2}:\\d{2}:\\d{2}$')) %}
+              {% set ts = as_timestamp(strptime(s, '%d-%m-%Y %H:%M:%S'), default=0) | int %}
+            {% else %}
+              {% set ts = as_timestamp(s, default=0) | int %}
+            {% endif %}
+            {% set msg = (e.get('message') or '') | string %}
+            {% if start <= ts < end and (msg | regex_search('(?i)MDD message timeout')) %}
+              {% set n.c = n.c + 1 %}
+            {% endif %}
+          {% endfor %}
+          {{ n.c }}
+
+      # --- Registration messages (DHCP/TFTP/operational phase) ---
+      - name: vm_keepalive_registration_today
+        unique_id: ab07d763-1381-4cef-b341-50c614f79289
+        unit_of_measurement: "events"
+        icon: mdi:account-check
+        availability: "{{ (state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or []) | count > 0 }}"
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {% set start = as_timestamp(today_at()) | int %}
+          {% set end = start + 86400 %}
+          {% set n = namespace(c=0) %}
+          {% for e in ev %}
+            {% set s = (e.get('datetime') or e.get('time') or e.get('timestamp') or e.get('date')) | string %}
+            {% if s and (s | regex_match('^\\d{2}-\\d{2}-\\d{4} \\d{2}:\\d{2}:\\d{2}$')) %}
+              {% set ts = as_timestamp(strptime(s, '%d-%m-%Y %H:%M:%S'), default=0) | int %}
+            {% else %}
+              {% set ts = as_timestamp(s, default=0) | int %}
+            {% endif %}
+            {% set msg = (e.get('message') or '') | string %}
+            {% if start <= ts < end and (msg | regex_search('(?i)REGISTRATION COMPLETE')) %}
+              {% set n.c = n.c + 1 %}
+            {% endif %}
+          {% endfor %}
+          {{ n.c }}
+
+  # Time of the newest hub event, used to spot a bookmark that is ahead of the hub
+  - sensor:
+      - name: vm_keepalive_newest_event_epoch
+        unique_id: 0d78666c-2c2e-455b-839c-2b304f0fad0b
+        icon: mdi:clock
+        state: >
+          {% set ev = state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or [] %}
+          {% set ns = namespace(t=0) %}
+          {% for e in ev %}
+            {% set s = (e.get('datetime') or e.get('time') or e.get('timestamp') or e.get('date')) | string %}
+            {% if s and (s | regex_match('^\\d{2}-\\d{2}-\\d{4} \\d{2}:\\d{2}:\\d{2}$')) %}
+              {% set ts = as_timestamp(strptime(s, "%d-%m-%Y %H:%M:%S"), default=0) | int %}
+            {% else %}
+              {% set ts = as_timestamp(s, default=0) | int %}
+            {% endif %}
+            {% if ts > 1577836800 and ts > ns.t %}
+              {% set ns.t = ts %}
+            {% endif %}
+          {% endfor %}
+          {{ ns.t }}
+      - name: vm_keepalive_newest_event_local
+        icon: mdi:clock-outline
+        state: >
+          {% set ts = states('sensor.vm_keepalive_newest_event_epoch')|int(0) %}
+          {{ ts | timestamp_custom('%Y-%m-%d %H:%M:%S', true) }}
+
+  # ------------------------------------------------------------------
+  # Is logging working? In words, then as on/off for the alert.
+  # ------------------------------------------------------------------
+  - sensor:
+      - name: vm_keepalive_logging_status
+        unique_id: b9e07f25-4c6d-4a81-b3f9-6d2e8a0c5177
+        icon: mdi:file-check-outline
+        state: >
+          {% set rows = (state_attr('sensor.vm_keepalive_eventlog_json','eventlog') or []) | count %}
+          {% set new = states('sensor.vm_keepalive_new_since_marker') | int(0) %}
+          {% set tail = (state_attr('sensor.vm_keepalive_log_tail_attr','lines') or '') | trim %}
+          {% if not is_state('automation.vm_keepalive_log_tracking_append_new_eventlog_entries_to_file', 'on') %}The log writer automation is switched off
+          {% elif rows == 0 %}The hub is not returning its event list
+          {% elif states.notify.hub5_event_log is none or is_state('notify.hub5_event_log','unavailable') %}notify.hub5_event_log, which writes the log, is missing
+          {% elif new > 0 %}{{ new }} new events have not been written to the log
+          {% elif tail == '' %}The log file is empty
+          {% else %}OK{% endif %}
+
+  - binary_sensor:
+      # Turns off only when a problem has lasted 10 minutes
+      - name: vm_keepalive_logging_ok
+        unique_id: d0a8e346-5f7b-4c92-84ea-7f3b9c1d6e88
+        icon: mdi:file-check-outline
+        delay_off: "00:10:00"
+        state: "{{ is_state('sensor.vm_keepalive_logging_status', 'OK') }}"
