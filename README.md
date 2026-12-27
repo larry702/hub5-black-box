@@ -44,7 +44,7 @@ You should see a page of text starting with `eventlog`. Your browser may warn yo
 
 ## 🚀 Setting it up
 
-Make a Home Assistant backup first.
+First, take a full backup of Home Assistant.
 
 ### 1. Allow the log folder
 
