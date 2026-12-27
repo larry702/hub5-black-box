@@ -1,0 +1,10 @@
+# Never upload these
+secrets.yaml
+.storage/
+*.db
+*.log
+vm_keepalive_log_tracking.txt
+backups/
+*.tar
+*.disabled
+ 
