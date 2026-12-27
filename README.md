@@ -2,18 +2,18 @@
 
 **A long memory for your Virgin Media Hub 5.**
 
-The Hub 5 keeps a log of its connection, but only the recent events. This Home Assistant project copies every event into a permanent file, and shows you which days were good and which weren't.
+The Hub 5 maintains a network connection log but retains only the recent events. This Home Assistant project copies every event into a permanent file, and shows you which days were good and which weren't.
 
 ![Grid of the last 14 days, with green, amber, red and grey squares](images/history-bad-day.png)
 
 *Example using real events from September 2025, with the dates changed.*
 
 > ### 🤝 A friendly note
-> This isn't a complaint about Virgin Media or its staff. The hub only keeps its recent events, so by the time you speak to support, the useful ones may have gone. A longer record helps **both sides** find a fault faster.
+> This isn't a complaint about Virgin Media or its staff. The hub only keeps its recent events, so by the time you speak to support, the useful ones may have rolled off. A longer record helps **both sides** find a fault faster.
 >
 > An event in the log doesn't always mean something is wrong. Many are routine, and some come from loose cables or equipment in the home.
 >
-> This is an unofficial hobby project. It isn't connected to or endorsed by Virgin Media, whose name is used only to say which hub it works with.
+> This is an independent hobby project and is not affiliated with or endorsed by Virgin Media. The Virgin Media name is used solely to identify the Hub 5 hardware.
 
 ## ✨ What you get
 
